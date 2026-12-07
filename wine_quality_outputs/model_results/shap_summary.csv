@@ -1,0 +1,12 @@
+,Mean |SHAP|,Value-SHAP correlation,Direction
+alcohol,0.12916554069745895,0.9291823028387992,Higher value -> more likely good
+density,0.05133883179741895,-0.8345618720189452,Higher value -> less likely good
+volatile acidity,0.04307851673005248,-0.9067548628126137,Higher value -> less likely good
+chlorides,0.04217726686773884,-0.8308237634004166,Higher value -> less likely good
+sulphates,0.034518834285472956,0.638736958187243,Higher value -> more likely good
+citric acid,0.03219143564921894,0.542310871960584,Higher value -> more likely good
+total sulfur dioxide,0.02833801817676004,-0.5733950367791312,Higher value -> less likely good
+free sulfur dioxide,0.02711349019110434,0.7955961061102844,Higher value -> more likely good
+pH,0.023932867909516098,0.8288992165559301,Higher value -> more likely good
+residual sugar,0.020411651727955636,0.7079241741343747,Higher value -> more likely good
+fixed acidity,0.016862960554611922,0.41563099712445195,Higher value -> more likely good

@@ -1,0 +1,7 @@
+,Actual
+raw_rows,6497.0
+clean_rows,5320.0
+duplicates_removed,1177.0
+train_rows,4256.0
+test_rows,1064.0
+good_share,0.1897

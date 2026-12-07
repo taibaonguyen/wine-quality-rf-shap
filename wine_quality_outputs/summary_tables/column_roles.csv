@@ -1,0 +1,14 @@
+Column,Role
+fixed acidity,Feature
+volatile acidity,Feature
+citric acid,Feature
+residual sugar,Feature
+chlorides,Feature
+free sulfur dioxide,Feature
+total sulfur dioxide,Feature
+density,Feature
+pH,Feature
+sulphates,Feature
+alcohol,Feature
+quality,Target source (binarised)
+wine_type,Group label (RQ3 only)

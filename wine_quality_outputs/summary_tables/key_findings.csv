@@ -1,0 +1,5 @@
+Topic,Finding
+Data,"5,320 unique wines after removing 1,177 duplicates; 19.0% are good (quality ≥ 7)."
+RQ1,"Random Forest: ROC-AUC 0.874, F1 0.60, recall 0.65; baseline recall 0."
+RQ2,"Most important (SHAP): alcohol, density, volatile acidity. Higher alcohol -> more likely good; higher density -> less likely good."
+RQ3,"Red top 3: alcohol, sulphates, volatile acidity. White top 3: alcohol, density, chlorides."

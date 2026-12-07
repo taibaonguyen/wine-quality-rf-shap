@@ -1,0 +1,275 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{textcomp}
+\usepackage{url}
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{What Makes a Good Wine? Explaining Wine Quality from Physicochemical Properties with Random Forest and SHAP}
+
+% TODO: check full name and replace [Student ID] with your student number.
+\author{\IEEEauthorblockN{Nguyen Bao Tai}
+\IEEEauthorblockA{\textit{Faculty of Data Science and Artificial Intelligence} \\
+\textit{National Economics University}\\
+Hanoi, Vietnam \\
+{[Student ID]}@st.neu.edu.vn}
+}
+
+\maketitle
+
+\begin{abstract}
+Wine quality is usually judged by human tasters, which is slow and subjective. This study asks whether eleven routine physicochemical lab measurements can predict whether a wine is rated \emph{good}, and which measurements drive that prediction. Using the UCI Wine Quality dataset, 6,497 red and white Vinho Verde samples are profiled and 1,177 exact duplicates are removed, leaving 5,320 unique wines, of which 19.0\% score 7 or higher. A Random Forest classifier is trained on a stratified 80\% split and compared with a majority-class baseline on the remaining 1,064 wines. The model reaches a test ROC-AUC of 0.874 and an F1 score of 0.60, and it identifies 132 of 202 good wines, whereas the baseline achieves 81\% accuracy but finds none. Permutation importance and SHAP values show that alcohol is by far the most influential property: higher alcohol raises the predicted probability of a good wine, while higher density, volatile acidity and chlorides lower it. Separate models per wine type reveal that alcohol leads in both cases, but red wines rely next on sulphates and volatile acidity, while white wines rely on density and chlorides. The results show how explainable machine learning and visualisation can turn a black-box classifier into interpretable, type-specific evidence, while remaining associations rather than causes.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Wine quality, data visualisation, random forest, explainable AI, SHAP, permutation importance, classification.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Sensory evaluation by trained tasters is the standard way to grade wine, but it is costly, slow and partly subjective. Physicochemical tests such as alcohol content, acidity and sulphur dioxide are, in contrast, cheap and routinely recorded during production. If these measurements carry information about perceived quality, producers could use them to screen batches and to understand which properties are associated with higher ratings.
+
+The UCI Wine Quality dataset links eleven such measurements to a sensory quality score for red and white Portuguese Vinho Verde wines \cite{cortez2009,uci_wine}. Predicting the score is only half of the problem: a useful model must also be explained. This study therefore combines a Random Forest classifier \cite{breiman2001}, which handles non-linear effects without heavy tuning, with two explainable AI techniques: permutation feature importance \cite{breiman2001,fisher2019} and SHapley Additive exPlanations (SHAP) \cite{lundberg2017,lundberg2020}. Visualisation is used throughout to profile the data, compare models and communicate the explanations.
+
+The research addresses three questions:
+\begin{enumerate}
+\item \textit{RQ1:} How accurately can wine quality (good vs.\ average/poor) be predicted from 11 physicochemical properties?
+\item \textit{RQ2:} Which properties contribute most to the predictions, and in which direction?
+\item \textit{RQ3:} Do the important properties differ between red and white wines?
+\end{enumerate}
+
+The contribution is a simple, reproducible and visually supported workflow: a clean binary target, an honest baseline comparison (RQ1), global and per-wine explanations of the model (RQ2), and a side-by-side comparison of the two wine types (RQ3). The aim is an interpretable analysis rather than a new classification algorithm.
+
+\section{Materials and Methods}
+
+\subsection{Dataset and Profiling}
+The dataset consists of two files: 1,599 red and 4,898 white wines, giving 6,497 rows \cite{uci_wine}. Each row is one wine sample with eleven continuous properties: fixed acidity, volatile acidity, citric acid, residual sugar, chlorides, free sulfur dioxide, total sulfur dioxide, density, pH, sulphates and alcohol. The target source \texttt{quality} is the median score of at least three expert tasters on a 0--10 scale \cite{cortez2009}. A \texttt{wine\_type} column is added when the files are combined; it is used only to group results for RQ3 and is \emph{not} a model feature.
+
+Profiling shows no missing values in any column. Fig.~\ref{fig:quality} shows that scores are concentrated in the middle: 77\% of wines score 5 or 6, no wine scores below 3 or above 9, and white wines outnumber red wines roughly three to one.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{01_quality_distribution.png}
+\caption{Distribution of sensory quality scores by wine type. The dashed line marks the threshold used to define a good wine (quality $\geq 7$).}
+\label{fig:quality}
+\end{figure}
+
+\subsection{Cleaning and Target Definition}
+The only data-quality issue is 1,177 exact duplicate rows, i.e., wines with identical values for all properties, score and type. If a duplicate were placed in both the training and the test set, the model would be evaluated on a wine it had already seen, inflating its score. Only the first copy is therefore kept. Table~\ref{tab:cleaning} reports the effect: 5,320 unique wines remain (1,359 red and 3,961 white).
+
+\begin{table}[!t]
+\caption{Cleaning Steps and Resulting Sample Sizes}
+\label{tab:cleaning}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Step & Removed & Remaining & Share removed\\
+\midrule
+Raw records & -- & 6,497 & -- \\
+Rows with missing values & 0 & 6,497 & 0.0\% \\
+Exact duplicate rows & 1,177 & 5,320 & 18.1\% \\
+\midrule
+\quad of which red & 240 & 1,359 & 15.0\% \\
+\quad of which white & 937 & 3,961 & 19.1\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The quality score is converted into a binary label:
+\begin{equation}
+y_i = \begin{cases} 1 \ (\text{good}) & \text{if } \text{quality}_i \geq 7,\\ 0 \ (\text{average/poor}) & \text{if } \text{quality}_i \leq 6. \end{cases}
+\label{eq:label}
+\end{equation}
+As shown in Fig.~\ref{fig:balance}, only 19.0\% of wines are good (13.5\% of red and 20.8\% of white). The classes are therefore imbalanced: a rule that always predicts ``average/poor'' would already be correct for 81\% of wines.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{03_class_balance.png}
+\caption{Share of good wines (quality $\geq 7$) by wine type after cleaning.}
+\label{fig:balance}
+\end{figure}
+
+\subsection{Exploratory Visual Analysis}
+Before modelling, Spearman correlations between each property and the quality score are visualised as a heatmap (Fig.~\ref{fig:corr}). Boxplots then compare the four properties with the strongest correlation between good and average/poor wines (Fig.~\ref{fig:box}). These one-variable views motivate, but do not replace, the multivariate model.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{04_correlation_heatmap.png}
+\caption{Spearman correlation matrix of the eleven properties and the quality score (cleaned data).}
+\label{fig:corr}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.9\textwidth]{05_boxplots_top_properties.png}
+\caption{Distributions of the four properties most correlated with quality, for good and average/poor wines (outliers hidden for readability).}
+\label{fig:box}
+\end{figure*}
+
+\subsection{Random Forest and Baseline}
+A Random Forest builds many decision trees, each on a bootstrap sample of the training data and a random subset of properties at every split, and predicts by averaging the trees' votes \cite{breiman2001}. It captures non-linear effects and interactions and needs no feature scaling. The model uses 300 trees, a minimum of two samples per leaf to slightly smooth the trees, and balanced class weights so that the minority good class is not ignored. No hyperparameter search is performed, which keeps the protocol simple and avoids tuning on the test set. The model is implemented with scikit-learn \cite{sklearn}.
+
+The baseline is a majority-class classifier that always predicts ``average/poor''. Any useful model must clearly outperform it, especially on the good class.
+
+\subsection{Evaluation Protocol}
+The cleaned data are split once into 80\% training (4,256 wines) and 20\% test (1,064 wines), stratified by both label and wine type so that each set keeps the same mix of red, white, good and average/poor wines. The test set is used only once, for the final evaluation. To check stability, 5-fold stratified cross-validation is run on the training set.
+
+Because of class imbalance, accuracy is complemented by precision, recall, F1 and ROC-AUC. With TP, FP and FN denoting true positives, false positives and false negatives for the good class,
+\begin{equation}
+\text{Precision} = \frac{TP}{TP+FP},\quad \text{Recall} = \frac{TP}{TP+FN},
+\label{eq:pr}
+\end{equation}
+\begin{equation}
+F_1 = \frac{2\cdot \text{Precision}\cdot\text{Recall}}{\text{Precision}+\text{Recall}}.
+\label{eq:f1}
+\end{equation}
+ROC-AUC measures how well the predicted probability ranks good wines above others; 0.5 corresponds to random ranking and 1.0 to perfect ranking. Balanced accuracy, the mean of the recall of both classes, is also reported.
+
+\subsection{Explanation Methods}
+\textit{Permutation importance} measures how much the test ROC-AUC drops when the values of one property $j$ are randomly shuffled, breaking its link with the label \cite{breiman2001,fisher2019}:
+\begin{equation}
+I_j = \text{AUC}(X) - \frac{1}{K}\sum_{k=1}^{K}\text{AUC}\big(X^{(j,k)}\big),
+\label{eq:perm}
+\end{equation}
+where $X^{(j,k)}$ is the test set with column $j$ shuffled in repeat $k$ ($K = 20$). A larger drop means that the model relies more on that property. It shows \emph{how much}, but not in \emph{which direction}.
+
+\textit{SHAP values} decompose each individual prediction into additive contributions of the properties \cite{lundberg2017}:
+\begin{equation}
+f(x_i) = \phi_0 + \sum_{j=1}^{11}\phi_{ij},
+\label{eq:shap}
+\end{equation}
+where $f(x_i)$ is the predicted probability that wine $i$ is good, $\phi_0$ is the average prediction, and $\phi_{ij}$ is the contribution of property $j$. A positive $\phi_{ij}$ pushes the wine towards ``good''. The exact TreeSHAP algorithm is used \cite{lundberg2020}, and the additivity in (\ref{eq:shap}) is verified numerically for every test wine. Global importance is the mean $|\phi_{ij}|$ over the test set, and direction is summarised by the Spearman correlation between a property's values and its SHAP values.
+
+For RQ3, one Random Forest per wine type is trained with the same settings on the same training rows of that type and explained with both methods on that type's test rows.
+
+\section{Results and Visual Evidence}
+
+\subsection{Exploratory Findings}
+Alcohol has the strongest single association with quality ($\rho = +0.48$), followed by density ($\rho = -0.35$), chlorides ($\rho = -0.30$) and volatile acidity ($\rho = -0.25$) (Fig.~\ref{fig:corr}). Density and alcohol are themselves strongly negatively correlated, so part of their information overlaps. Fig.~\ref{fig:box} shows that good wines have clearly higher alcohol (median 11.6\% vs.\ 10.1\%) and lower density, chlorides and volatile acidity, but the boxes overlap considerably, which indicates that no single property separates the classes well.
+
+\subsection{RQ1: Predictive Performance}
+Table~\ref{tab:results} compares the two models on the test set. The baseline reaches 81.0\% accuracy only because most wines are not good; its recall, F1 and balanced accuracy show that it never identifies a good wine. The Random Forest raises accuracy to 83.6\%, balanced accuracy to 0.766 and ROC-AUC to 0.874. Cross-validation on the training set gives a similar ROC-AUC of $0.849 \pm 0.009$ across five folds, indicating that the test result is not due to a lucky split.
+
+\begin{table}[!t]
+\caption{Test Results (1,064 Wines, 202 Good). Higher Is Better}
+\label{tab:results}
+\centering
+\begin{tabular}{lrr}
+\toprule
+Metric & Majority baseline & Random Forest\\
+\midrule
+Accuracy & 0.810 & \textbf{0.836} \\
+Balanced accuracy & 0.500 & \textbf{0.766} \\
+Precision (good) & 0.000 & \textbf{0.559} \\
+Recall (good) & 0.000 & \textbf{0.653} \\
+F1 (good) & 0.000 & \textbf{0.603} \\
+ROC-AUC & 0.500 & \textbf{0.874} \\
+\midrule
+5-fold CV ROC-AUC (train) & -- & $0.849 \pm 0.009$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The confusion matrix (Fig.~\ref{fig:cm}) shows that the model correctly identifies 132 of the 202 good wines and misses 70, while 104 of 862 average/poor wines are wrongly labelled good. The ROC curve (Fig.~\ref{fig:roc}) lies well above the diagonal across all thresholds. Within the combined model, the ROC-AUC is similar for red (0.883) and white (0.870) wines, although recall is lower for red (0.51 vs.\ 0.68), where good wines are rarer.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.78\columnwidth]{06_confusion_matrix.png}
+\caption{Random Forest confusion matrix on the test set (default 0.5 threshold).}
+\label{fig:cm}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.85\columnwidth]{07_roc_curve.png}
+\caption{ROC curve of the Random Forest on the test set compared with the random/majority baseline.}
+\label{fig:roc}
+\end{figure}
+
+\subsection{RQ2: Important Properties and Their Direction}
+Fig.~\ref{fig:perm} ranks the properties by permutation importance. Alcohol dominates: shuffling it reduces the test ROC-AUC by 0.164, about seven times more than any other property. Density (0.024), volatile acidity (0.022) and chlorides (0.021) follow, while fixed acidity contributes almost nothing ($0.002 \pm 0.003$).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{08_permutation_importance.png}
+\caption{Permutation importance on the test set: mean drop in ROC-AUC over 20 shuffles ($\pm$ one standard deviation).}
+\label{fig:perm}
+\end{figure}
+
+The SHAP beeswarm plot (Fig.~\ref{fig:shap}) adds the direction of each effect. Each dot is one test wine, its horizontal position is the SHAP value and its colour is the property value. SHAP gives the same top four properties: alcohol (mean $|\phi| = 0.129$), density (0.051), volatile acidity (0.043) and chlorides (0.042). High alcohol (red dots) pushes predictions towards ``good'', whereas high density, high volatile acidity and high chlorides push them away. Sulphates and citric acid have a moderate positive effect. This agrees with oenological intuition: volatile acidity is associated with a vinegar taste, while alcohol and density both reflect how much sugar was fermented.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{09_shap_beeswarm.png}
+\caption{SHAP summary for the combined Random Forest on the test set. Positive SHAP values increase the predicted probability of a good wine.}
+\label{fig:shap}
+\end{figure}
+
+The SHAP dependence plot for alcohol (Fig.~\ref{fig:dep}) shows that its effect is non-linear. Below about 10\% alcohol, contributions are strongly negative and nearly flat; they rise steeply between about 10 and 12\%, become positive from roughly 10.7\%, and level off above about 12.5\%. Red and white wines follow almost the same curve.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{10_shap_dependence_top_feature.png}
+\caption{SHAP dependence plot for alcohol, coloured by wine type.}
+\label{fig:dep}
+\end{figure}
+
+\subsection{RQ3: Red Versus White Wines}
+Separate models reach a similar test ROC-AUC for red (0.886) and white (0.875) wines. Table~\ref{tab:types} lists the five most important properties of each model by mean $|\phi|$, and Fig.~\ref{fig:types} compares both importance measures side by side.
+
+\begin{table}[!t]
+\caption{Top Five Properties by Mean $|$SHAP$|$ in Separate Models}
+\label{tab:types}
+\centering
+\begin{tabular}{clcl}
+\toprule
+Rank & Red (272 test, 37 good) & & White (792 test, 165 good)\\
+\midrule
+1 & Alcohol & & Alcohol \\
+2 & Sulphates & & Density \\
+3 & Volatile acidity & & Chlorides \\
+4 & Citric acid & & Volatile acidity \\
+5 & Total sulfur dioxide & & pH \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{11_red_vs_white_importance.png}
+\caption{Property importance in separate Random Forests for red and white wines: permutation importance (left) and mean $|$SHAP$|$ (right).}
+\label{fig:types}
+\end{figure*}
+
+Alcohol is the most important property for both types. Beyond it, the two types differ clearly. Sulphates rank second for red wine (permutation drop 0.060) but last for white wine (0.001). Conversely, density and chlorides rank second and third for white wine but only sixth and eighth for red wine. Volatile acidity is relevant for both. This difference also explains why sulphates showed almost no correlation with quality in the combined data ($\rho = +0.04$): the effect exists mainly in red wines and is diluted when both types are pooled.
+
+\section{Discussion and Conclusion}
+
+\subsection{Interpretation and Limitations}
+\textit{RQ1:} Eleven lab measurements predict good wines considerably better than chance (ROC-AUC 0.87), but not perfectly: about one third of good wines are missed and some average wines are flagged as good. The model is useful for ranking or screening rather than for replacing tasters. \textit{RQ2:} Alcohol dominates both explanation methods, with a non-linear effect. Density, volatile acidity and chlorides act in the opposite direction. \textit{RQ3:} The two wine types share alcohol as the main property but differ in the next ones, so a single pooled explanation can hide type-specific effects such as that of sulphates in red wine.
+
+Several limitations apply. The threshold of 7 is a modelling choice, and the quality score is itself subjective. The data cover only Vinho Verde wines and contain no information on grape variety, brand, price or age. The red-wine test set contains only 37 good wines, so its importance estimates are noisier; for example, permutation importance and SHAP disagree on citric acid for red wine. Correlated properties, such as alcohol and density, can share or swap importance. Finally, permutation importance and SHAP describe what the model uses: they show associations in this dataset, not causal effects of changing a wine's chemistry.
+
+\subsection{Conclusion}
+This study answered three linked questions with a simple and reproducible visual workflow. A Random Forest predicted good wines from eleven physicochemical properties with a test ROC-AUC of 0.874, far above a majority-class baseline that never detects a good wine. Permutation importance and SHAP consistently identified alcohol as the strongest property, with higher values favouring good wines, while higher density, volatile acidity and chlorides lowered the predicted probability. Separate models showed that alcohol is important for both wine types, but red wines additionally depend on sulphates and white wines on density and chlorides. Together, the results show how explainable AI and clear visualisation turn an accurate classifier into interpretable evidence, while the conclusions remain associations within this dataset.
+
+\appendix[Supporting Outputs]
+Additional outputs, including the cleaning report, column profile, cross-validation folds, per-type metrics, full permutation and SHAP tables, and all figures in PNG and vector PDF form, are provided in the companion repository to keep this short paper focused on the visual evidence that answers RQ1--RQ3.
+
+\section*{Reproducibility and AI Assistance}
+The analysis notebook, source data, generated figures, CSV results and execution instructions are provided in the companion repository: \url{https://github.com/taibaonguyen/wine-quality-rf-shap}. The notebook uses Python, pandas, NumPy, Matplotlib, seaborn, scikit-learn \cite{sklearn} and the SHAP library \cite{lundberg2017}, with a fixed random seed (42). AI assistance supported coding, explanation and document formatting; the numerical findings were checked against the notebook's exported results. The author remains responsible for the accuracy of the research and writing.
+
+\begin{thebibliography}{00}
+\bibitem{cortez2009} P. Cortez, A. Cerdeira, F. Almeida, T. Matos, and J. Reis, ``Modeling wine preferences by data mining from physicochemical properties,'' \textit{Decision Support Systems}, vol. 47, no. 4, pp. 547--553, 2009.
+\bibitem{uci_wine} P. Cortez, A. Cerdeira, F. Almeida, T. Matos, and J. Reis, ``Wine Quality,'' UCI Machine Learning Repository, 2009. doi: 10.24432/C56S3T.
+\bibitem{breiman2001} L. Breiman, ``Random forests,'' \textit{Machine Learning}, vol. 45, no. 1, pp. 5--32, 2001.
+\bibitem{fisher2019} A. Fisher, C. Rudin, and F. Dominici, ``All models are wrong, but many are useful: Learning a variable's importance by studying an entire class of prediction models simultaneously,'' \textit{Journal of Machine Learning Research}, vol. 20, no. 177, pp. 1--81, 2019.
+\bibitem{lundberg2017} S. M. Lundberg and S.-I. Lee, ``A unified approach to interpreting model predictions,'' in \textit{Advances in Neural Information Processing Systems 30}, 2017, pp. 4765--4774.
+\bibitem{lundberg2020} S. M. Lundberg \textit{et al.}, ``From local explanations to global understanding with explainable AI for trees,'' \textit{Nature Machine Intelligence}, vol. 2, no. 1, pp. 56--67, 2020.
+\bibitem{sklearn} F. Pedregosa \textit{et al.}, ``Scikit-learn: Machine learning in Python,'' \textit{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}

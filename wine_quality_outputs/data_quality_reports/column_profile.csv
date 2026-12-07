@@ -1,0 +1,14 @@
+,dtype,missing,distinct,min,median,max
+fixed acidity,float64,0,106,3.8,7.0,15.9
+volatile acidity,float64,0,187,0.08,0.29,1.58
+citric acid,float64,0,89,0.0,0.31,1.66
+residual sugar,float64,0,316,0.6,3.0,65.8
+chlorides,float64,0,214,0.009,0.047,0.611
+free sulfur dioxide,float64,0,135,1.0,29.0,289.0
+total sulfur dioxide,float64,0,276,6.0,118.0,440.0
+density,float64,0,998,0.98711,0.99489,1.03898
+pH,float64,0,108,2.72,3.21,4.01
+sulphates,float64,0,111,0.22,0.51,2.0
+alcohol,float64,0,111,8.0,10.3,14.9
+quality,int64,0,7,3.0,6.0,9.0
+wine_type,str,0,2,,,

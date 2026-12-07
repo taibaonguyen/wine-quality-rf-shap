@@ -1,0 +1,2 @@
+# Keep source data byte-identical so the SHA-256 in README.md matches
+wine+quality/** -text

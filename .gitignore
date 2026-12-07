@@ -1,0 +1,20 @@
+# Local Python environment and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Local settings and temporary files
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+*.log
+~$*
+
+# Figures are already retained under wine_quality_outputs/figures/
+/Wine_Quality_Figures.zip
+/Wine_Quality_IEEE_Report_Overleaf.zip
