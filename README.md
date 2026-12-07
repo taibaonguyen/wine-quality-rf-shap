@@ -11,6 +11,7 @@ Data Visualisation final project. The notebook profiles and cleans the UCI Wine 
 ## Files
 
 ```text
+DATA VISUALIZATION REPORT.pdf           Final report (IEEE format)
 Wine_Quality_RF_SHAP_Project.ipynb      Analysis and figures
 wine+quality/winequality-red.csv        Original dataset (red, 1,599 wines)
 wine+quality/winequality-white.csv      Original dataset (white, 4,898 wines)
